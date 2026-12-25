@@ -102,7 +102,64 @@ public class MainActivity extends Activity {
     static final String INCOGNITO = "file:///android_asset/incognito.html";
     static final String INICIO = "file:///android_asset/inicio.html";
     static final String SCRIPT_AJUSTE = "(function(){if(window.__canaryAjuste)return;window.__canaryAjuste=true;var css=document.createElement('style');css.textContent='html,body{max-width:100vw !important;overflow-x:hidden !important;}'+'ytm-app,ytm-watch,ytm-single-column-watch-next-results-renderer,ytm-item-section-renderer,ytm-browse,ytm-search{max-width:100vw !important;box-sizing:border-box !important;}'+'ytm-player,#player,#movie_player,.html5-video-player,.player-container,#player-container-id{max-width:100vw !important;box-sizing:border-box !important;}'+'img,video{max-width:100% !important;}';(document.head||document.documentElement).appendChild(css);var ultimo=0;function ajustar(){try{var de=document.documentElement;de.style.zoom='';var iw=window.innerWidth||de.clientWidth;var sw=Math.max(de.scrollWidth,document.body?document.body.scrollWidth:0);if(iw>0&&sw>iw+2){var z=iw/sw;if(z>=0.6&&z<1){de.style.zoom=z;ultimo=z;}else{ultimo=1;}}else{ultimo=1;}}catch(e){}}window.__canaryAjustar=ajustar;var t=null;function pronto(){clearTimeout(t);t=setTimeout(ajustar,120);}window.addEventListener('resize',pronto);window.addEventListener('orientationchange',function(){setTimeout(ajustar,80);setTimeout(ajustar,350);setTimeout(ajustar,900);});ajustar();setTimeout(ajustar,300);setTimeout(ajustar,900);setTimeout(ajustar,1800);})();";
-    static final String SCRIPT_MEDIA = "(function(){if(window.__canaryMedia)return;window.__canaryMedia=true;window.__canarySegundoPlano=false;window.__canaryQuiereSonar=false;window.__canaryPausaPermitida=false;try{Object.defineProperty(document,'hidden',{get:function(){return false;},configurable:true});}catch(e){}try{Object.defineProperty(document,'visibilityState',{get:function(){return 'visible';},configurable:true});}catch(e){}try{document.hasFocus=function(){return true;};}catch(e){}try{window.addEventListener('visibilitychange',function(e){e.stopPropagation();e.stopImmediatePropagation();},true);}catch(e){}try{var pausaOrig=HTMLMediaElement.prototype.pause;HTMLMediaElement.prototype.pause=function(){if(window.__canarySegundoPlano&&window.__canaryQuiereSonar&&!window.__canaryPausaPermitida&&!this.ended)return;return pausaOrig.apply(this,arguments);};}catch(e){}var ultimo=null;function principal(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video,audio');return v;}window.__canaryPlay=function(){try{var m=principal();if(m&&m.paused&&!m.ended){var p=m.play();if(p&&p.catch)p.catch(function(){});}}catch(e){}};function revisar(){try{var medias=document.querySelectorAll('video,audio');var suena=false;for(var i=0;i<medias.length;i++){var m=medias[i];if(!m.paused&&!m.ended&&m.readyState>=2){suena=true;break;}}if(suena)window.__canaryQuiereSonar=true;if(suena!==ultimo){ultimo=suena;try{if(navigator.mediaSession)navigator.mediaSession.playbackState=suena?'playing':'paused';}catch(e){}if(window.CanaryMedia)CanaryMedia.estado(suena,document.title||'');}}catch(e){}}setInterval(function(){try{if(window.__canarySegundoPlano&&window.__canaryQuiereSonar&&!window.__canaryPausaPermitida)window.__canaryPlay();revisar();}catch(e){}},500);document.addEventListener('play',function(){window.__canaryQuiereSonar=true;setTimeout(revisar,50);},true);document.addEventListener('playing',function(){setTimeout(revisar,50);},true);document.addEventListener('pause',function(){if(!window.__canarySegundoPlano)window.__canaryQuiereSonar=false;setTimeout(revisar,50);},true);revisar();})();";
+    // Error 16 (1.1.1): la musica se paraba a veces al salir y volvia al
+    // entrar. Causas: el aviso "segundo plano" llegaba tarde a la pagina
+    // (evaluateJavascript encolado tras el pause del sistema), el script
+    // contaba "en pausa" si el reproductor estaba cargando (readyState<2)
+    // y el puente descartaba avisos por el limite de 400 ms. Ahora el
+    // script detecta el fondo real con el getter original de
+    // document.hidden, bloquea la pausa del sistema aunque el aviso nativo
+    // no haya llegado, recuerda que elemento sonaba y no confunde
+    // "cargando" con "pausado por el usuario".
+    static final String SCRIPT_MEDIA =
+        "(function(){if(window.__canaryMedia)return;window.__canaryMedia=true;"
+        + "window.__canarySegundoPlano=false;window.__canaryQuiereSonar=false;"
+        + "window.__canaryPausaPermitida=false;window.__canaryPausaConServicio=false;"
+        + "window.__canaryPrincipal=null;var ultimoAviso=null;"
+        + "var descHidden=null;try{descHidden=Object.getOwnPropertyDescriptor(Document.prototype,'hidden');}catch(e){}"
+        + "function fondoReal(){try{if(descHidden&&descHidden.get)return !!descHidden.get.call(document);}catch(e){}return !!window.__canarySegundoPlano;}"
+        + "window.__canaryFondoReal=fondoReal;"
+        + "try{Object.defineProperty(document,'hidden',{get:function(){return false;},configurable:true});}catch(e){}"
+        + "try{Object.defineProperty(document,'visibilityState',{get:function(){return 'visible';},configurable:true});}catch(e){}"
+        + "try{document.hasFocus=function(){return true;};}catch(e){}"
+        + "['visibilitychange','webkitvisibilitychange','freeze'].forEach(function(nombre){try{window.addEventListener(nombre,function(e){e.stopPropagation();e.stopImmediatePropagation();},true);document.addEventListener(nombre,function(e){e.stopPropagation();e.stopImmediatePropagation();},true);}catch(e){}});"
+        + "try{var pausaOrig=HTMLMediaElement.prototype.pause;HTMLMediaElement.prototype.pause=function(){"
+        + "if(window.__canaryQuiereSonar&&!window.__canaryPausaPermitida&&!this.ended&&(window.__canarySegundoPlano||fondoReal()))return;"
+        + "return pausaOrig.apply(this,arguments);};}catch(e){}"
+        + "function principal(){var p=window.__canaryPrincipal;"
+        + "if(p&&document.contains(p))return p;"
+        + "var medias=document.querySelectorAll('video,audio');"
+        + "for(var i=0;i<medias.length;i++){if(!medias[i].paused&&!medias[i].ended)return medias[i];}"
+        + "return document.querySelector('video.html5-main-video')||document.querySelector('video,audio');}"
+        + "window.__canaryPlay=function(){try{var m=principal();if(m&&m.paused&&!m.ended){"
+        + "var promesa=m.play();if(promesa&&promesa.catch)promesa.catch(function(){"
+        + "setTimeout(function(){if(window.__canaryQuiereSonar&&!window.__canaryPausaPermitida)window.__canaryPlay();},600);});}}catch(e){}};"
+        + "function revisar(){try{var medias=document.querySelectorAll('video,audio');var suena=false;"
+        + "for(var i=0;i<medias.length;i++){var m=medias[i];"
+        + "if(!m.paused&&!m.ended){suena=true;window.__canaryPrincipal=m;break;}}"
+        + "if(suena){window.__canaryQuiereSonar=true;window.__canaryPausaPermitida=false;}"
+        + "if(suena!==ultimoAviso){ultimoAviso=suena;"
+        + "try{if(navigator.mediaSession)navigator.mediaSession.playbackState=suena?'playing':'paused';}catch(e){}"
+        + "if(window.CanaryMedia)CanaryMedia.estado(suena,document.title||'');}}catch(e){}}"
+        + "window.__canaryRevisar=revisar;"
+        + "setInterval(function(){try{if(window.__canaryQuiereSonar&&!window.__canaryPausaPermitida&&(window.__canarySegundoPlano||fondoReal()))window.__canaryPlay();revisar();}catch(e){}},500);"
+        + "document.addEventListener('play',function(e){window.__canaryPrincipal=e.target;window.__canaryQuiereSonar=true;window.__canaryPausaPermitida=false;window.__canaryPausaConServicio=false;setTimeout(revisar,50);},true);"
+        + "document.addEventListener('playing',function(e){window.__canaryPrincipal=e.target;setTimeout(revisar,50);},true);"
+        + "document.addEventListener('waiting',function(){setTimeout(revisar,50);},true);"
+        + "document.addEventListener('stalled',function(){setTimeout(revisar,50);},true);"
+        + "document.addEventListener('pause',function(e){"
+        + "if(window.__canaryPausaPermitida){window.__canaryQuiereSonar=false;"
+        + "if(!window.__canaryPausaConServicio&&window.CanaryMedia&&CanaryMedia.pausaUsuario)CanaryMedia.pausaUsuario(document.title||'');}"
+        + "else if(window.__canaryQuiereSonar&&(window.__canarySegundoPlano||fondoReal())){"
+        + "setTimeout(function(){window.__canaryPlay();},80);setTimeout(function(){window.__canaryPlay();},450);}"
+        + "else{window.__canaryQuiereSonar=false;}"
+        + "setTimeout(revisar,60);},true);"
+        + "document.addEventListener('ended',function(e){var acabado=e.target;"
+        + "setTimeout(function(){try{var medias=document.querySelectorAll('video,audio');var suena=false;"
+        + "for(var i=0;i<medias.length;i++){if(!medias[i].paused&&!medias[i].ended)suena=true;}"
+        + "if(!suena&&acabado===window.__canaryPrincipal){window.__canaryQuiereSonar=false;window.__canaryPausaPermitida=true;}"
+        + "revisar();}catch(err){}},1800);},true);"
+        + "revisar();})();";
     static final String SCRIPT_PAGINA = "(function(){if(window.__canaryBloqueador)return;window.__canaryBloqueador=true;var css=document.createElement('style');css.textContent=['ins.adsbygoogle,.adsbygoogle,iframe[src*=\"doubleclick\"],iframe[src*=\"googlesyndication\"]','[id^=\"google_ads_\"],[class*=\"taboola\"],[id*=\"taboola\"],[class*=\"outbrain\"],[id*=\"outbrain\"]','.ytp-ad-overlay-container,.ytp-ad-text-overlay,#player-ads,ytd-ad-slot-renderer,ytd-promoted-sparkles-web-renderer,ytd-display-ad-renderer,ytd-companion-slot-renderer,#masthead-ad','ytd-in-feed-ad-layout-renderer,ytd-banner-promo-renderer','{display:none !important;}'].join('');(document.head||document.documentElement).appendChild(css);if(/(^|\\.)youtube(-nocookie)?\\.com$/.test(location.hostname)){var volumenAntes=null;var saltar='.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button-slot button,.ytp-ad-skip-button-container button,button.ytp-ad-skip-button-modern';var cerrar='.ytp-ad-overlay-close-button,.ytp-ad-overlay-close-container button,.ytp-ad-image-overlay .ytp-ad-overlay-close-button';setInterval(function(){try{var s=document.querySelector(saltar);if(s)s.click();var c=document.querySelector(cerrar);if(c)c.click();var rep=document.querySelector('.html5-video-player');var video=document.querySelector('video.html5-main-video');if(!rep||!video)return;var hay=rep.classList.contains('ad-showing')||rep.classList.contains('ad-interrupting');if(hay){if(volumenAntes===null){volumenAntes=video.muted?0:video.volume;}video.muted=true;}else if(volumenAntes!==null){video.muted=volumenAntes===0;if(volumenAntes>0)video.volume=volumenAntes;volumenAntes=null;}}catch(e){}},600);}})();";
     static final int SUAVE = -4341306;
     static final int TEXTO = -1;
@@ -142,6 +199,16 @@ public class MainActivity extends Activity {
     boolean ventanaEnfocada;
     String versionPendiente;
     boolean vigilanteActivo;
+    long ultimoArranqueServicio;
+    final Runnable tareaParoPausado = new Runnable() {
+        @Override public void run() {
+            if (MainActivity.this.enPrimerPlano && !MainActivity.this.mediaSonando) {
+                MainActivity.this.mediaQueriaSonar = false;
+                ServicioMusica.parar(MainActivity.this);
+                MainActivity.this.actualizarVisibilidadPestanas();
+            }
+        }
+    };
     View vistaCompleta;
     WebView web;
     WebView webMedia;
@@ -168,59 +235,99 @@ public class MainActivity extends Activity {
     class PuenteMedia {
         final WebView origen;
         long ultimoAviso = 0;
+        Boolean ultimoEstado = null;
 
         PuenteMedia(WebView webView) {
             this.origen = webView;
         }
 
-        @JavascriptInterface
-        public void estado(final boolean z, final String str) {
-            // Error 4 (1.1.1): solo la pestana visible (o la que ya suena) puede
-            // arrancar la musica, solo desde https y con limite de avisos.
-            long ahora = System.currentTimeMillis();
-            if (ahora - this.ultimoAviso < 400) {
-                return;
-            }
-            this.ultimoAviso = ahora;
-            if (z && this.origen != MainActivity.this.web && this.origen != MainActivity.this.webMedia) {
-                return;
+        boolean origenValido(boolean arrancando) {
+            // Error 4 (1.1.1): solo la pestana visible (o la que ya suena)
+            // puede arrancar la musica, y solo desde https.
+            if (arrancando && this.origen != MainActivity.this.web
+                    && this.origen != MainActivity.this.webMedia) {
+                return false;
             }
             String urlOrigen = null;
             try {
                 urlOrigen = this.origen.getUrl();
             } catch (Exception e) {
             }
-            if (z && (urlOrigen == null || !urlOrigen.startsWith("https://"))) {
+            return !arrancando || (urlOrigen != null && urlOrigen.startsWith("https://"));
+        }
+
+        @JavascriptInterface
+        public void pausaUsuario(final String str) {
+            // Pausa explicita en la propia pagina: se respeta y se para el
+            // servicio. Solo puede hacerlo la pestana que suena.
+            if (this.origen != MainActivity.this.webMedia || !origenValido(true)) {
                 return;
             }
-            MainActivity.this.runOnUiThread(new Runnable() { // from class: com.canaryos.navegador.MainActivity.PuenteMedia.1
-                @Override // java.lang.Runnable
-                public void run() {
+            MainActivity.this.runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (PuenteMedia.this.origen != MainActivity.this.webMedia) return;
+                    MainActivity.this.vigilante.removeCallbacks(MainActivity.this.tareaParoPausado);
+                    MainActivity.this.mediaSonando = false;
+                    MainActivity.this.mediaQueriaSonar = false;
+                    ServicioMusica.parar(MainActivity.this);
+                    MainActivity.this.actualizarVisibilidadPestanas();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void estado(final boolean z, final String str) {
+            // Error 16: el limite de avisos solo descarta duplicados; un
+            // cambio de estado (play/pause) nunca se pierde por llegar
+            // dentro de los 400 ms del aviso anterior.
+            long ahora = System.currentTimeMillis();
+            if (this.ultimoEstado != null && this.ultimoEstado == z
+                    && ahora - this.ultimoAviso < 400) {
+                return;
+            }
+            this.ultimoAviso = ahora;
+            this.ultimoEstado = z;
+            if (!origenValido(z)) {
+                return;
+            }
+            MainActivity.this.runOnUiThread(new Runnable() {
+                @Override public void run() {
                     if (z) {
+                        MainActivity.this.vigilante.removeCallbacks(MainActivity.this.tareaParoPausado);
                         MainActivity.this.mediaSonando = true;
                         MainActivity.this.mediaQueriaSonar = true;
                         MainActivity.this.webMedia = PuenteMedia.this.origen;
-                        MainActivity mainActivity = MainActivity.this;
-                        String str2 = str == null ? "" : str.replaceAll("[\\p{Cntrl}]", " ").trim();
-                        if (str2.length() > 120) {
-                            str2 = str2.substring(0, 120);
-                        }
-                        mainActivity.tituloMedia = str2;
-                        ServicioMusica.arrancar(MainActivity.this, MainActivity.this.tituloMedia, true);
+                        String titulo = str == null ? "" : str.replaceAll("[\\p{Cntrl}]", " ").trim();
+                        if (titulo.length() > 120) titulo = titulo.substring(0, 120);
+                        MainActivity.this.tituloMedia = titulo;
+                        // Arrancar el servicio en primer plano AHORA, mientras
+                        // la app aun esta visible: desde segundo plano
+                        // Android 12+ puede prohibir arrancarlo.
+                        MainActivity.this.asegurarServicioMusica(true);
                         MainActivity.this.arrancarVigilante();
+                        MainActivity.this.actualizarVisibilidadPestanas();
                         return;
                     }
-                    if (PuenteMedia.this.origen == MainActivity.this.webMedia) {
-                        MainActivity.this.mediaSonando = false;
-                        if (MainActivity.this.enPrimerPlano) {
-                            MainActivity.this.mediaQueriaSonar = false;
-                            ServicioMusica.parar(MainActivity.this);
-                        } else if (!MainActivity.this.mediaQueriaSonar) {
-                            ServicioMusica.actualizar(MainActivity.this, MainActivity.this.tituloMedia, false);
-                        } else {
-                            ServicioMusica.arrancar(MainActivity.this, MainActivity.this.tituloMedia, true);
-                            MainActivity.this.reanudarMediaRepetido();
-                        }
+                    if (PuenteMedia.this.origen != MainActivity.this.webMedia) return;
+                    MainActivity.this.mediaSonando = false;
+                    boolean saliendo = !MainActivity.this.enPrimerPlano
+                            || !MainActivity.this.ventanaEnfocada
+                            || System.currentTimeMillis() - MainActivity.this.momentoSegundoPlano < 4000;
+                    if (MainActivity.this.mediaQueriaSonar && saliendo) {
+                        // Pausa del sistema al salir, no del usuario: se
+                        // mantiene el servicio y se reanuda.
+                        MainActivity.this.asegurarServicioMusica(true);
+                        MainActivity.this.arrancarVigilante();
+                        MainActivity.this.reanudarMediaRepetido();
+                    } else if (MainActivity.this.mediaQueriaSonar) {
+                        // Pausa ambigua en primer plano (cargando, anuncio,
+                        // cambio de pista): gracia antes de parar el
+                        // servicio, para no perder el primer plano.
+                        ServicioMusica.actualizar(MainActivity.this, MainActivity.this.tituloMedia, false);
+                        MainActivity.this.vigilante.removeCallbacks(MainActivity.this.tareaParoPausado);
+                        MainActivity.this.vigilante.postDelayed(MainActivity.this.tareaParoPausado, 6000L);
+                    } else {
+                        ServicioMusica.actualizar(MainActivity.this, MainActivity.this.tituloMedia, false);
                     }
                 }
             });
@@ -352,34 +459,70 @@ public class MainActivity extends Activity {
     }
 
     void alternarMedia() {
+        ejecutarMedia(null);
+    }
+
+    void pausarMedia() {
+        if (this.mediaSonando || this.mediaQueriaSonar) ejecutarMedia(Boolean.FALSE);
+    }
+
+    void reanudarMedia() {
+        if (!this.mediaSonando) ejecutarMedia(Boolean.TRUE);
+    }
+
+    // destino: null = alternar, TRUE = reproducir, FALSE = pausar
+    // (pausa de notificacion/auriculares: el servicio queda en pausa).
+    void ejecutarMedia(final Boolean destino) {
         WebView webView = this.webMedia;
-        if (webView == null) {
-            webView = this.web;
+        if (webView == null) webView = this.web;
+        if (webView == null) return;
+        try {
+            webView.onResume();
+            webView.resumeTimers();
+        } catch (Exception e) {
         }
-        if (webView == null) {
-            return;
-        }
-        webView.onResume();
-        webView.resumeTimers();
-        webView.evaluateJavascript("(function(){var m=document.querySelector('video.html5-main-video')||document.querySelector('video,audio');if(!m)return 'nada';if(m.paused){window.__canaryQuiereSonar=true;window.__canaryPausaPermitida=false;m.play();return 'play';}window.__canaryQuiereSonar=false;window.__canaryPausaPermitida=true;m.pause();return 'pause';})();", new ValueCallback<String>() { // from class: com.canaryos.navegador.MainActivity.37
-            @Override // android.webkit.ValueCallback
-            public void onReceiveValue(String str) {
+        String script = "(function(){var m=window.__canaryPrincipal;"
+            + "if(!m||!document.contains(m))m=document.querySelector('video.html5-main-video')||document.querySelector('video,audio');"
+            + "if(!m)return 'nada';"
+            + "var reproducir=" + (destino == null ? "m.paused" : destino.toString()) + ";"
+            + "if(reproducir){window.__canaryQuiereSonar=true;window.__canaryPausaPermitida=false;window.__canaryPausaConServicio=false;"
+            + "var p=m.play();if(p&&p.catch)p.catch(function(){});return 'play';}"
+            + "window.__canaryQuiereSonar=false;window.__canaryPausaPermitida=true;window.__canaryPausaConServicio=true;"
+            + "m.pause();return 'pause';})();";
+        webView.evaluateJavascript(script, new ValueCallback<String>() {
+            @Override public void onReceiveValue(String str) {
                 if (str != null && str.contains("play")) {
+                    MainActivity.this.vigilante.removeCallbacks(MainActivity.this.tareaParoPausado);
                     MainActivity.this.mediaQueriaSonar = true;
                     MainActivity.this.mediaSonando = true;
-                    MainActivity mainActivity = MainActivity.this;
-                    ServicioMusica.arrancar(mainActivity, mainActivity.tituloMedia, true);
-                    return;
+                    MainActivity.this.asegurarServicioMusica(true);
+                    MainActivity.this.arrancarVigilante();
+                } else if (str != null && str.contains("pause")) {
+                    MainActivity.this.mediaQueriaSonar = false;
+                    MainActivity.this.mediaSonando = false;
+                    ServicioMusica.actualizar(MainActivity.this, MainActivity.this.tituloMedia, false);
                 }
-                if (str == null || !str.contains("pause")) {
-                    return;
-                }
-                MainActivity.this.mediaQueriaSonar = false;
-                MainActivity.this.mediaSonando = false;
-                MainActivity mainActivity2 = MainActivity.this;
-                ServicioMusica.actualizar(mainActivity2, mainActivity2.tituloMedia, false);
             }
         });
+    }
+
+    void asegurarServicioMusica(boolean forzar) {
+        long ahora = System.currentTimeMillis();
+        if (!forzar && ahora - this.ultimoArranqueServicio < 30000L) return;
+        this.ultimoArranqueServicio = ahora;
+        ServicioMusica.arrancar(this, this.tituloMedia, true);
+    }
+
+    void inyectarScriptMedia(WebView webView) {
+        if (webView == null) return;
+        try {
+            String estado = ";window.__canarySegundoPlano=" + (!this.enPrimerPlano) + ";";
+            if (webView == this.webMedia && this.mediaQueriaSonar) {
+                estado += "window.__canaryQuiereSonar=true;window.__canaryPausaPermitida=false;";
+            }
+            webView.evaluateJavascript(SCRIPT_MEDIA + estado, null);
+        } catch (Exception e) {
+        }
     }
 
     void aplicarOrientacion(Configuration configuration) {
@@ -457,8 +600,9 @@ public class MainActivity extends Activity {
                         } catch (Exception e) {
                         }
                     }
-                    MainActivity mainActivity = MainActivity.this;
-                    ServicioMusica.arrancar(mainActivity, mainActivity.tituloMedia, true);
+                    // El servicio ya va en primer plano; solo se asegura
+                    // de vez en cuando por si el sistema lo hubiera matado.
+                    MainActivity.this.asegurarServicioMusica(false);
                 }
                 MainActivity.this.vigilante.postDelayed(this, 2000L);
             }
@@ -487,6 +631,21 @@ public class MainActivity extends Activity {
         return botonBarra;
     }
 
+    void actualizarVisibilidadPestanas() {
+        for (int i = 0; i < this.pestanas.size(); i++) {
+            WebView webView = this.pestanas.get(i);
+            boolean activa = i == this.pestanaActiva;
+            boolean suena = webView == this.webMedia
+                    && (this.mediaQueriaSonar || this.mediaSonando);
+            // Error 16: GONE pausa el video en muchos WebView. La pestana
+            // que suena queda VISIBLE bajo la activa, sin tocar ni enfocar.
+            webView.setVisibility(activa || suena ? View.VISIBLE : View.GONE);
+            webView.setClickable(activa);
+            webView.setFocusable(activa);
+        }
+        if (this.web != null) this.web.bringToFront();
+    }
+
     void cambiarPestana(int i) {
         if (i < 0 || i >= this.pestanas.size()) {
             return;
@@ -494,19 +653,7 @@ public class MainActivity extends Activity {
         cerrarPanel();
         this.pestanaActiva = i;
         this.web = this.pestanas.get(i);
-        int i2 = 0;
-        while (true) {
-            int i3 = 8;
-            if (i2 >= this.pestanas.size()) {
-                break;
-            }
-            WebView webView = this.pestanas.get(i2);
-            if (i2 == i) {
-                i3 = 0;
-            }
-            webView.setVisibility(i3);
-            i2++;
-        }
+        actualizarVisibilidadPestanas();
         this.progreso.setVisibility(8);
         reajustarWeb(this.web);
         this.direccion.clearFocus();
@@ -539,6 +686,12 @@ public class MainActivity extends Activity {
             return;
         }
         WebView remove = this.pestanas.remove(i);
+        if (remove == this.webMedia) {
+            this.webMedia = null;
+            this.mediaSonando = false;
+            this.mediaQueriaSonar = false;
+            ServicioMusica.parar(this);
+        }
         this.contenedorWeb.removeView(remove);
         remove.stopLoading();
         remove.destroy();
@@ -707,7 +860,9 @@ public class MainActivity extends Activity {
             settings.setCacheMode(TEXTO);
         }
         try {
-            webView.setRendererPriorityPolicy(2, false);
+            // Prioridad alta y sin bajarla al no verse: si no, el sistema
+            // puede congelar el renderizador que reproduce la musica.
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         } catch (Exception e) {
         }
         webView.setLayerType(2, null);
@@ -764,7 +919,7 @@ public class MainActivity extends Activity {
                     webView2.evaluateJavascript(MainActivity.SCRIPT_PAGINA, null);
                 }
                 try {
-                    webView2.evaluateJavascript(MainActivity.SCRIPT_MEDIA, null);
+                    MainActivity.this.inyectarScriptMedia(webView2);
                 } catch (Exception e2) {
                 }
                 if (str != null && str.contains("youtube.com")) {
@@ -803,7 +958,7 @@ public class MainActivity extends Activity {
                         }
                         settings2.setAlgorithmicDarkeningAllowed(z);
                     }
-                    webView2.evaluateJavascript(MainActivity.SCRIPT_MEDIA, null);
+                    MainActivity.this.inyectarScriptMedia(webView2);
                     if (str == null || !str.contains("youtube.com")) {
                         return;
                     }
@@ -1342,27 +1497,26 @@ public class MainActivity extends Activity {
     }
 
     void mantenerMediaViva() {
-        if (this.mediaQueriaSonar || this.mediaSonando || this.webMedia != null) {
-            for (WebView webView : this.pestanas) {
-                try {
-                    webView.onResume();
-                    webView.resumeTimers();
-                } catch (Exception e) {
-                }
+        if (!this.mediaQueriaSonar && !this.mediaSonando) return;
+        WebView webView = this.webMedia != null ? this.webMedia : this.web;
+        if (webView != null) {
+            try {
+                webView.onResume();
+                webView.resumeTimers();
+            } catch (Exception e) {
             }
-            if (this.mediaQueriaSonar || this.mediaSonando) {
-                ServicioMusica.arrancar(this, this.tituloMedia, true);
-                arrancarVigilante();
-                reanudarMediaRepetido();
-            }
+            inyectarScriptMedia(webView);
         }
+        asegurarServicioMusica(true);
+        arrancarVigilante();
+        reanudarMediaRepetido();
     }
 
     void marcarSegundoPlano(boolean z) {
         Iterator<WebView> it = this.pestanas.iterator();
         while (it.hasNext()) {
             try {
-                it.next().evaluateJavascript("window.__canarySegundoPlano=" + z + ";" + (z ? "" : "window.__canaryPausaPermitida=false;"), null);
+                it.next().evaluateJavascript("window.__canarySegundoPlano=" + z + ";" + (z && this.mediaQueriaSonar ? "window.__canaryQuiereSonar=true;window.__canaryPausaPermitida=false;if(window.__canaryPlay)__canaryPlay();" : "window.__canaryPausaPermitida=false;"), null);
             } catch (Exception e) {
             }
         }
@@ -2058,11 +2212,22 @@ public class MainActivity extends Activity {
 
             @Override // com.canaryos.navegador.ServicioMusica.Escucha
             public void parar() {
-                MainActivity.this.runOnUiThread(new Runnable() { // from class: com.canaryos.navegador.MainActivity.11.2
-                    @Override // java.lang.Runnable
-                    public void run() {
+                MainActivity.this.runOnUiThread(new Runnable() {
+                    @Override public void run() {
                         MainActivity.this.pararMedia();
                     }
+                });
+            }
+
+            @Override public void pausar() {
+                MainActivity.this.runOnUiThread(new Runnable() {
+                    @Override public void run() { MainActivity.this.pausarMedia(); }
+                });
+            }
+
+            @Override public void reanudar() {
+                MainActivity.this.runOnUiThread(new Runnable() {
+                    @Override public void run() { MainActivity.this.reanudarMedia(); }
                 });
             }
         };
@@ -2091,6 +2256,7 @@ public class MainActivity extends Activity {
         pararTick();
         this.mediaQueriaSonar = false;
         this.vigilante.removeCallbacksAndMessages(null);
+        this.vigilante.removeCallbacks(this.tareaParoPausado);
         this.vigilanteActivo = false;
         guardarPestanas();
         ServicioMusica.parar(this);
@@ -2126,13 +2292,26 @@ public class MainActivity extends Activity {
     }
 
     @Override // android.app.Activity
+    protected void onUserLeaveHint() {
+        // Error 16: es la senal mas temprana de que el usuario sale
+        // (inicio/recientes). Se arma la proteccion y se asegura el
+        // servicio en primer plano antes de que la pagina reciba la pausa.
+        if (this.mediaQueriaSonar || this.mediaSonando) {
+            this.momentoSegundoPlano = System.currentTimeMillis();
+            marcarSegundoPlano(true);
+            mantenerMediaViva();
+        }
+        super.onUserLeaveHint();
+    }
+
+    @Override // android.app.Activity
     protected void onPause() {
         this.enPrimerPlano = false;
         pararTick();
-        marcarSegundoPlano(true);
         this.momentoSegundoPlano = System.currentTimeMillis();
-        super.onPause();
+        marcarSegundoPlano(true);
         mantenerMediaViva();
+        super.onPause();
     }
 
     @Override // android.app.Activity
@@ -2146,9 +2325,13 @@ public class MainActivity extends Activity {
             try {
                 webView.onResume();
                 webView.resumeTimers();
-                webView.evaluateJavascript(SCRIPT_MEDIA, null);
+                inyectarScriptMedia(webView);
             } catch (Exception e) {
             }
+        }
+        if (this.mediaQueriaSonar && !this.mediaSonando) {
+            asegurarServicioMusica(true);
+            reanudarMediaRepetido();
         }
         if (this.incognito || (sharedPreferences = this.prefs) == null || !sharedPreferences.getBoolean("updates_auto", true) || System.currentTimeMillis() - this.ultimoChequeoUpdate <= 600000) {
             return;
@@ -2158,8 +2341,8 @@ public class MainActivity extends Activity {
 
     @Override // android.app.Activity
     protected void onStop() {
-        super.onStop();
         mantenerMediaViva();
+        super.onStop();
     }
 
     @Override // android.app.Activity, android.view.Window.Callback
@@ -2168,6 +2351,11 @@ public class MainActivity extends Activity {
         this.ventanaEnfocada = z;
         if (z) {
             actualizarReloj();
+            if (this.enPrimerPlano) marcarSegundoPlano(false);
+        } else if (this.mediaQueriaSonar || this.mediaSonando) {
+            this.momentoSegundoPlano = System.currentTimeMillis();
+            marcarSegundoPlano(true);
+            mantenerMediaViva();
         }
     }
 
@@ -2177,11 +2365,13 @@ public class MainActivity extends Activity {
             webView = this.web;
         }
         if (webView != null) {
-            webView.evaluateJavascript("(function(){window.__canaryQuiereSonar=false;window.__canaryPausaPermitida=true;var ms=document.querySelectorAll('video,audio');for(var i=0;i<ms.length;i++)ms[i].pause();})();", null);
+            webView.evaluateJavascript("(function(){window.__canaryQuiereSonar=false;window.__canaryPausaPermitida=true;window.__canaryPausaConServicio=false;var ms=document.querySelectorAll('video,audio');for(var i=0;i<ms.length;i++)ms[i].pause();})();", null);
         }
         this.mediaSonando = false;
         this.mediaQueriaSonar = false;
+        this.vigilante.removeCallbacks(this.tareaParoPausado);
         ServicioMusica.parar(this);
+        actualizarVisibilidadPestanas();
     }
 
     void pararTick() {
@@ -2241,18 +2431,18 @@ public class MainActivity extends Activity {
         if (webView == null) {
             return;
         }
-        int[] iArr = {200, 700, 1500, 3000, 5000, 8000};
-        for (int i = 0; i < 6; i++) {
+        int[] iArr = {0, 200, 700, 1500, 3000, 5000, 8000};
+        for (int i = 0; i < iArr.length; i++) {
             webView.postDelayed(new Runnable() { // from class: com.canaryos.navegador.MainActivity.36
                 @Override // java.lang.Runnable
                 public void run() {
-                    if (MainActivity.this.enPrimerPlano || !MainActivity.this.mediaQueriaSonar) {
+                    if (!MainActivity.this.mediaQueriaSonar) {
                         return;
                     }
                     try {
                         webView.onResume();
                         webView.resumeTimers();
-                        webView.evaluateJavascript("if(window.__canaryPlay)__canaryPlay();else{var m=document.querySelector('video,audio');if(m&&m.paused)m.play();}", null);
+                        webView.evaluateJavascript("window.__canaryQuiereSonar=true;window.__canaryPausaPermitida=false;if(window.__canaryPlay)__canaryPlay();else{var m=document.querySelector('video,audio');if(m&&m.paused)m.play();}", null);
                     } catch (Exception e) {
                     }
                 }
