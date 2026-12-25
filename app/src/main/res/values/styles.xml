@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="TemaCanary" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:textColorPrimary">#ffffff</item>
+        <item name="android:windowBackground">@drawable/fondo_inicio</item>
+        <item name="android:colorAccent">#ffd600</item>
+        <item name="android:statusBarColor">#202124</item>
+        <item name="android:navigationBarColor">#202124</item>
+    </style>
+</resources>

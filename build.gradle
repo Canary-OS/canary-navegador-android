@@ -1,0 +1,4 @@
+// Canary Navegador Android 1.1.1 — sin librerías de terceros.
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+}

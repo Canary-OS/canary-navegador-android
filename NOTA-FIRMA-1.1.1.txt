@@ -1,0 +1,7 @@
+Canary Navegador Android 1.1.1 — código arreglado
+
+Este repositorio contiene el código fuente arreglado de la 1.1.1.
+El APK publicable aún no existe: falta firmarlo con la clave nueva de
+Sergio, generada y guardada en su PC. No se publica ningún APK de prueba
+como actualización, porque no se instalaría encima de la 1.1.0.
+Los iconos PNG no van en esta subida de código; están en el proyecto local.
